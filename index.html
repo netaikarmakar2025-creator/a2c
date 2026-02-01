@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diamond Vault | Diamond Cloud</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #4f46e5; --bg: #f8fafc; --card: #ffffff;
+            --text: #0f172a; --sub: #64748b; --border: #e2e8f0; --radius: 16px;
+        }
+        [data-theme="dark"] {
+            --bg: #020617; --card: #0f172a; --text: #f8fafc;
+            --sub: #94a3b8; --border: #1e293b;
+        }
+
+        * { box-sizing: border-box; font-family: 'Plus Jakarta Sans', sans-serif; transition: 0.2s ease; }
+        body { background: var(--bg); color: var(--text); margin: 0; min-height: 100vh; overflow-x: hidden; }
+        .hidden { display: none !important; }
+
+        /* --- LOADING OVERLAY --- */
+        #splash {
+            position: fixed; inset: 0; background: var(--bg); z-index: 9999;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .spinner { width: 40px; height: 40px; border: 4px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* --- LOGIN UI --- */
+        #login-section { height: 100vh; display: flex; align-items: center; justify-content: center; background: #0f172a; padding: 20px; }
+        .login-card { background: white; padding: 3rem; border-radius: 24px; width: 100%; max-width: 420px; text-align: center; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); }
+        
+        /* --- DASHBOARD UI --- */
+        header { background: var(--card); padding: 1rem 5%; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 100; }
+        .container { padding: 2rem 5%; max-width: 1400px; margin: auto; }
+
+        .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-bottom: 2rem; gap: 1rem; }
+        .search-box { flex: 1; max-width: 400px; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); color: var(--text); outline: none; }
+        .search-box:focus { border-color: var(--primary); }
+
+        /* --- GRID/LIST MODES --- */
+        #explorer.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.5rem; }
+        #explorer.list { display: flex; flex-direction: column; gap: 10px; }
+        #explorer.list .card { display: flex; align-items: center; padding: 12px 24px; }
+        #explorer.list .card-actions { margin-left: auto; margin-top: 0; }
+
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; cursor: pointer; }
+        .card:hover { border-color: var(--primary); transform: translateY(-3px); }
+
+        .btn { padding: 10px 20px; border-radius: 10px; border: none; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem; text-decoration: none; }
+        .btn-p { background: var(--primary); color: white; }
+        .btn-s { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    </style>
+</head>
+<body>
+
+    <div id="splash"><div class="spinner"></div><p style="margin-top:1rem; font-weight:600">Loading System...</p></div>
+
+    <section id="login-section" class="hidden">
+        <div class="login-card">
+            <h1 style="color:#0f172a; margin:0 0 8px">DocVault</h1>
+            <p style="color:#64748b; margin-bottom:2rem">Secure Document Management</p>
+            <input type="text" id="login-user" placeholder="User ID" style="width:100%; padding:12px; margin-bottom:15px; border-radius:10px; border:1px solid #cbd5e1">
+            <input type="password" id="login-pass" placeholder="Password" style="width:100%; padding:12px; margin-bottom:25px; border-radius:10px; border:1px solid #cbd5e1">
+            <button onclick="attemptLogin()" id="login-btn" class="btn btn-p" style="width:100%; justify-content:center">Sign In</button>
+            <p id="login-error" style="color:#ef4444; margin-top:1rem; font-size:0.85rem" class="hidden"></p>
+        </div>
+    </section>
+
+    <section id="dash-section" class="hidden">
+        <header>
+            <div style="font-weight:800; color:var(--primary); font-size:1.4rem">DOCVAULT</div>
+            <div style="display:flex; align-items:center; gap:1.2rem">
+                <button onclick="toggleTheme()" class="btn btn-s" style="padding:8px">🌓</button>
+                <span id="display-name" style="font-weight:600"></span>
+                <button onclick="logout()" class="btn btn-s" style="color:#ef4444">Logout</button>
+            </div>
+        </header>
+
+        <div class="container">
+            <div class="toolbar">
+                <input type="text" id="search-input" placeholder="Search your vault..." onkeyup="runSearch()" class="search-box">
+                <div style="display:flex; gap:8px; background:var(--border); padding:4px; border-radius:12px">
+                    <button id="view-grid" class="btn btn-p" onclick="updateView('grid')" style="padding:6px 12px">Grid</button>
+                    <button id="view-list" class="btn btn-s" onclick="updateView('list')" style="padding:6px 12px; border:none">List</button>
+                </div>
+            </div>
+            <div id="breadcrumb" style="margin-bottom:1.5rem; color:var(--primary); font-weight:600"></div>
+            <div id="explorer" class="grid"></div>
+        </div>
+    </section>
+
+    <script>
+        // REPLACE THIS URL WITH YOUR DEPLOYED APPS SCRIPT URL
+        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzl7kgzMoxE807EqMiBkd8okv-uXU_KSUq0Iy_thOPNANxFm4qau2AuZfK-4Z-Cq0g/exec'; 
+        
+        let appData = { user: null, items: null, path: [], view: 'grid' };
+
+        // INITIAL BOOT LOGIC
+        window.addEventListener('load', () => {
+            try {
+                // Apply Settings
+                document.documentElement.setAttribute('data-theme', localStorage.getItem('dv_theme') || 'light');
+                appData.view = localStorage.getItem('dv_view') || 'grid';
+                
+                const session = localStorage.getItem('dv_session');
+                const cache = localStorage.getItem('dv_cache');
+
+                if (session && session !== "undefined") {
+                    appData.user = JSON.parse(session);
+                    appData.path = [{ name: 'Home', id: appData.user.rootId }];
+                    
+                    if (cache && cache !== "undefined") {
+                        appData.items = JSON.parse(cache);
+                        render();
+                        showUI('dash');
+                        refreshBackground(); // Silently update
+                    } else {
+                        fetchDriveData(appData.user.rootId);
+                    }
+                } else {
+                    showUI('login');
+                }
+            } catch (e) {
+                console.error("Boot Error:", e);
+                logout(); 
+            }
+        });
+
+        async function attemptLogin() {
+            const u = document.getElementById('login-user').value;
+            const p = document.getElementById('login-pass').value;
+            if(!u || !p) return;
+
+            document.getElementById('login-btn').innerText = "Verifying...";
+            try {
+                const res = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify({ userId: u, password: p }) });
+                const data = await res.json();
+
+                if (data.success) {
+                    localStorage.setItem('dv_session', JSON.stringify(data.profile));
+                    localStorage.setItem('dv_cache', JSON.stringify(data.content));
+                    appData.user = data.profile;
+                    appData.items = data.content;
+                    appData.path = [{ name: 'Home', id: data.profile.rootId }];
+                    render();
+                    showUI('dash');
+                } else {
+                    document.getElementById('login-error').innerText = data.message;
+                    document.getElementById('login-error').classList.remove('hidden');
+                    document.getElementById('login-btn').innerText = "Sign In";
+                }
+            } catch (e) {
+                alert("API Error: Check Script URL & Permissions");
+                document.getElementById('login-btn').innerText = "Sign In";
+            }
+        }
+
+        async function fetchDriveData(folderId) {
+            try {
+                const res = await fetch(`${SCRIPT_URL}?folderId=${folderId}`);
+                const data = await res.json();
+                appData.items = data;
+                localStorage.setItem('dv_cache', JSON.stringify(data));
+                render();
+                showUI('dash');
+            } catch (e) { console.error("Sync failed"); }
+        }
+
+        async function navigate(id, name) {
+            document.getElementById('explorer').style.opacity = '0.3';
+            try {
+                const res = await fetch(`${SCRIPT_URL}?folderId=${id}`);
+                const data = await res.json();
+                if(appData.path[appData.path.length-1].id !== id) appData.path.push({ name, id });
+                appData.items = data;
+                render();
+            } catch (e) { alert("Access Denied"); }
+            document.getElementById('explorer').style.opacity = '1';
+        }
+
+        function render(filteredData = appData.items) {
+            document.getElementById('display-name').innerText = appData.user.name;
+            const container = document.getElementById('explorer');
+            container.innerHTML = '';
+            container.className = appData.view;
+
+            document.getElementById('breadcrumb').innerHTML = appData.path.map((p, i) => 
+                `<span onclick="jumpTo(${i})" style="cursor:pointer">${p.name}</span>`).join(' / ');
+
+            filteredData.folders.forEach(f => {
+                container.innerHTML += `
+                <div class="card" onclick="navigate('${f.id}', '${f.name}')">
+                    <div style="font-size:2rem; margin-bottom:10px">📁</div>
+                    <div style="flex:1"><div style="font-weight:700">${f.name}</div><small style="color:var(--sub)">Folder</small></div>
+                </div>`;
+            });
+
+            filteredData.files.forEach(f => {
+                container.innerHTML += `
+                <div class="card" style="cursor:default">
+                    <div style="font-size:2rem; color:#ef4444; margin-bottom:10px">📄</div>
+                    <div style="flex:1"><div style="font-weight:700">${f.name}</div><small style="color:var(--sub)">${f.size}</small></div>
+                    <div class="card-actions" style="display:flex; gap:8px; margin-top:1rem">
+                        <a href="${f.view}" target="_blank" class="btn btn-p" style="font-size:0.7rem; padding:8px">View</a>
+                        <a href="${f.download}" class="btn btn-s" style="font-size:0.7rem; padding:8px">Get</a>
+                    </div>
+                </div>`;
+            });
+        }
+
+        function runSearch() {
+            const q = document.getElementById('search-input').value.toLowerCase();
+            const filtered = {
+                folders: appData.items.folders.filter(f => f.name.toLowerCase().includes(q)),
+                files: appData.items.files.filter(f => f.name.toLowerCase().includes(q))
+            };
+            render(filtered);
+        }
+
+        function updateView(v) {
+            appData.view = v;
+            localStorage.setItem('dv_view', v);
+            document.getElementById('view-grid').className = v === 'grid' ? 'btn btn-p' : 'btn btn-s';
+            document.getElementById('view-list').className = v === 'list' ? 'btn btn-p' : 'btn btn-s';
+            render();
+        }
+
+        function showUI(page) {
+            document.getElementById('splash').classList.add('hidden');
+            document.getElementById('login-section').classList.add('hidden');
+            document.getElementById('dash-section').classList.add('hidden');
+            document.getElementById(page + '-section').classList.remove('hidden');
+        }
+
+        function toggleTheme() {
+            const t = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', t);
+            localStorage.setItem('dv_theme', t);
+        }
+
+        function jumpTo(i) {
+            const target = appData.path[i];
+            appData.path = appData.path.slice(0, i + 1);
+            navigate(target.id, target.name);
+        }
+
+        function logout() { localStorage.clear(); location.reload(); }
+        async function refreshBackground() { fetchDriveData(appData.user.rootId); }
+    </script>
+</body>
+</html>
